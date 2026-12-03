@@ -41,6 +41,10 @@
   .gate-card button, .btn-primary{width:100%; padding:12px 14px; border:none; border-radius:8px; background:var(--orange); color:var(--white); font-family:var(--font-display); font-weight:600; font-size:15px; cursor:pointer; transition:background .15s;}
   .gate-card button:hover, .btn-primary:hover{background:var(--orange-light);}
   .gate-error{color:var(--orange); font-size:12.5px; margin:-6px 0 14px; display:none;}
+  .gate-google{display:flex; justify-content:center; min-height:44px; margin-bottom:16px;}
+  header.topbar .sesion{margin-left:auto; display:flex; align-items:center; gap:8px; font-size:11.5px; font-family:var(--font-mono); color:#9FE1CB; min-width:0;}
+  header.topbar .sesion span{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:42vw;}
+  header.topbar .sesion button{background:transparent; border:1px solid #9FE1CB; color:var(--white); border-radius:999px; padding:4px 10px; font-size:11.5px; cursor:pointer;}
 
   /* --- App principal --- */
   #main{display:none; flex:1; flex-direction:column;}
@@ -152,10 +156,9 @@
     <div class="gate-card">
       <img src="logo-senercom.png" alt="Senercom" />
       <h1>Control de RDI / EDI</h1>
-      <p>Ingresa la clave de acceso entregada por administración para continuar.</p>
-      <input type="password" id="claveInput" placeholder="Clave de acceso" autocomplete="off" />
-      <p class="gate-error" id="gateError">Clave incorrecta, inténtalo de nuevo.</p>
-      <button id="btnEntrar">Entrar</button>
+      <p>Acceso solo con tu cuenta de empresa <strong>@senercom.cl</strong>.</p>
+      <div class="gate-google" id="btnGoogle"></div>
+      <p class="gate-error" id="gateError"></p>
     </div>
   </div>
 
@@ -167,6 +170,7 @@
         <strong>Control RDI / EDI</strong>
         <span>PWA-COM-006 · REV 0</span>
       </div>
+      <div class="sesion"><span id="sesionCorreo"></span><button type="button" id="btnSalir">Salir</button></div>
     </header>
 
     <nav class="tabs">
@@ -350,8 +354,8 @@
         </div>
 
         <div class="manual-card">
-          <h3>Clave de acceso a la app</h3>
-          <p>La clave para entrar a esta PWA se valida contra el backend y se administra desde la pestaña <code>CONFIG</code> del Sheet maestro.</p>
+          <h3>Acceso a la app</h3>
+          <p>Se entra con el botón de Google y solo con cuentas de empresa <code>@senercom.cl</code>. El backend verifica cada consulta con Google; no hay clave compartida. El link de firma remota que recibe el receptor externo no pide cuenta: su acceso es el propio link.</p>
         </div>
       </div>
     </main>
@@ -453,38 +457,113 @@
 </div>
 
 <script>
-  // --- Clave de acceso de la app (placeholder, se reemplaza por CLAVE_APP real del backend) ---
-  const CLAVE_APP_TEMP = 'senercom2026';
+  // --- Acceso (3-dic-2026): ya no hay clave compartida. Se entra con Google y SOLO con
+  // cuentas de empresa @senercom.cl. Cada consulta lleva el "ID token" de Google y el backend
+  // lo verifica con Google (firma, app y dominio). El CLIENT_ID es público por diseño.
+  const GOOGLE_CLIENT_ID = '72369192874-rgv4vqjl243p39fv0dntkl5a4m13s8k6.apps.googleusercontent.com';
+  const DOMINIO_EMPRESA = 'senercom.cl';
+  const CLAVE_SESION = 'rdiedi_idtoken';
 
   const tokenFirma = new URLSearchParams(location.search).get('firmar');
 
   const gate = document.getElementById('gate');
   const main = document.getElementById('main');
-  const claveInput = document.getElementById('claveInput');
   const gateError = document.getElementById('gateError');
+  let idToken = '';
+  let googleCargado = false;
+  let timerSesion = null;
 
-  document.getElementById('btnEntrar').addEventListener('click', intentarEntrar);
-  claveInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') intentarEntrar(); });
+  function datosToken_(t){
+    try {
+      const b = t.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+      return JSON.parse(decodeURIComponent(escape(atob(b))));
+    } catch (e) { return null; }
+  }
+  function esCuentaEmpresa_(d){
+    return !!d && d.hd === DOMINIO_EMPRESA && String(d.email || '').toLowerCase().endsWith('@' + DOMINIO_EMPRESA);
+  }
+  function tokenVigente_(t){
+    const d = t ? datosToken_(t) : null;
+    return !!(d && d.exp * 1000 > Date.now() + 2 * 60 * 1000 && esCuentaEmpresa_(d));
+  }
+  function leerToken_(){ try { return sessionStorage.getItem(CLAVE_SESION) || ''; } catch (e) { return ''; } }
+  function guardarToken_(t){ try { sessionStorage.setItem(CLAVE_SESION, t); } catch (e) {} }
+  function borrarToken_(){ try { sessionStorage.removeItem(CLAVE_SESION); } catch (e) {} }
 
-  function intentarEntrar(){
-    if (claveInput.value.trim() === CLAVE_APP_TEMP){
-      gate.style.display = 'none';
-      main.style.display = 'flex';
-      sessionStorage.setItem('rdiedi_ok', '1');
-    } else {
-      gateError.style.display = 'block';
-    }
+  function mostrarGate_(mensaje){
+    idToken = '';
+    borrarToken_();
+    clearTimeout(timerSesion);
+    main.style.display = 'none';
+    gate.style.display = '';
+    gateError.textContent = mensaje || '';
+    gateError.style.display = mensaje ? 'block' : 'none';
+    cargarGoogle_();
   }
 
-  if (tokenFirma){
-    // Link de firma remota: se salta por completo la clave de acceso interna.
-    gate.style.display = 'none';
-    document.getElementById('firma-publica').style.display = 'block';
-    inicializarFirmaPublica(tokenFirma);
-  } else if (sessionStorage.getItem('rdiedi_ok') === '1'){
+  function cargarGoogle_(){
+    if (googleCargado){ dibujarBotonGoogle_(); return; }
+    const s = document.createElement('script');
+    s.src = 'https://accounts.google.com/gsi/client';
+    s.async = true;
+    s.onload = () => {
+      googleCargado = true;
+      google.accounts.id.initialize({
+        client_id: GOOGLE_CLIENT_ID,
+        callback: (r) => alIniciarSesion_(r.credential),
+        hd: DOMINIO_EMPRESA,
+        auto_select: true
+      });
+      dibujarBotonGoogle_();
+    };
+    s.onerror = () => {
+      gateError.textContent = 'No se pudo cargar el inicio de sesión de Google. Revisa tu conexión y recarga la página.';
+      gateError.style.display = 'block';
+    };
+    document.head.appendChild(s);
+  }
+
+  function dibujarBotonGoogle_(){
+    const c = document.getElementById('btnGoogle');
+    c.innerHTML = '';
+    google.accounts.id.renderButton(c, { theme: 'filled_blue', size: 'large', text: 'signin_with', shape: 'pill', locale: 'es' });
+  }
+
+  function alIniciarSesion_(credential){
+    if (!tokenVigente_(credential)){
+      try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+      mostrarGate_('Solo se puede entrar con una cuenta de empresa @' + DOMINIO_EMPRESA + '.');
+      return;
+    }
+    guardarToken_(credential);
+    entrar_(credential);
+  }
+
+  function entrar_(t){
+    idToken = t;
+    const d = datosToken_(t);
     gate.style.display = 'none';
     main.style.display = 'flex';
+    gateError.style.display = 'none';
+    document.getElementById('sesionCorreo').textContent = d.email;
+    clearTimeout(timerSesion);
+    timerSesion = setTimeout(() => mostrarGate_('Tu sesión expiró. Vuelve a iniciar sesión.'),
+      Math.max(d.exp * 1000 - Date.now() - 60 * 1000, 0));
+    cargarListadosRDIEDI_(true);
   }
+
+  // El backend responde "ACCESO: ..." si el token venció o la cuenta no es de empresa.
+  function revisarErrorAcceso_(data){
+    if (data && data.ok === false && /^ACCESO:/.test(String(data.error || '')) && !tokenFirma){
+      mostrarGate_(String(data.error).replace(/^ACCESO:\s*/, ''));
+    }
+    return data;
+  }
+
+  document.getElementById('btnSalir').addEventListener('click', () => {
+    try { google.accounts.id.disableAutoSelect(); } catch (e) {}
+    mostrarGate_('');
+  });
 
   // --- Navegación por pestañas ---
   document.querySelectorAll('nav.tabs button').forEach((btn) => {
@@ -498,13 +577,8 @@
       }
     });
   });
-  // Bandeja es la pestaña activa por defecto al abrir la app (sin clic de por medio),
-  // así que se carga una vez al inicio si no estamos en el flujo de firma pública.
-  if (!tokenFirma) cargarListadosRDIEDI_(false);
-
   // --- Backend: URL del Web App de Apps Script (se completa al desplegar el backend) ---
   const BACKEND_URL = 'https://script.google.com/macros/s/AKfycbzpS8fOUVSjHtmrmvinZcIjC96BXan_p3OGKVTrEOu2fch7Bj_8TAQot1TpMoD92S0G0g/exec';
-  const CLAVE_APP = 'senercom2026';
 
   function llamarBackendGetUnaVez_(params){
     return new Promise((resolve, reject) => {
@@ -523,9 +597,9 @@
         terminado = true;
         clearTimeout(timeoutId);
         limpiar();
-        resolve(data);
+        resolve(revisarErrorAcceso_(data));
       };
-      const query = new URLSearchParams({ ...params, clave: CLAVE_APP, callback: cbName }).toString();
+      const query = new URLSearchParams({ ...params, idToken: idToken, callback: cbName }).toString();
       const script = document.createElement('script');
       script.src = BACKEND_URL + '?' + query;
       script.onerror = () => {
@@ -560,13 +634,15 @@
     if (!BACKEND_URL) throw new Error('BACKEND_URL no configurado todavía');
     const res = await fetch(BACKEND_URL, {
       method: 'POST',
-      body: JSON.stringify({ ...body, clave: CLAVE_APP })
+      body: JSON.stringify(tokenFirma ? body : { ...body, idToken: idToken })
     });
-    return res.json();
+    return revisarErrorAcceso_(await res.json());
   }
 
+  // Las ESCRITURAS (guardarSeccionA, firmarReceptor) no se reintentan solas: un reintento
+  // podría duplicar el registro. Solo las lecturas pasan intentos > 1.
   async function llamarBackendPost(body, intentos){
-    intentos = intentos || 3;
+    intentos = intentos || 1;
     let ultimoError;
     for (let i = 0; i < intentos; i++){
       try {
@@ -577,6 +653,18 @@
       }
     }
     throw ultimoError;
+  }
+
+  // --- Arranque (después de definir BACKEND_URL y las llamadas al backend) ---
+  if (tokenFirma){
+    // Link de firma remota: el receptor externo no inicia sesión; su acceso es el token del link.
+    gate.style.display = 'none';
+    document.getElementById('firma-publica').style.display = 'block';
+    inicializarFirmaPublica(tokenFirma);
+  } else {
+    const guardado = leerToken_();
+    if (tokenVigente_(guardado)) entrar_(guardado);
+    else mostrarGate_('');
   }
 
   // Convierte una lista de File a [{nombre, mimeType, base64}] para mandarlos al backend,
@@ -821,7 +909,7 @@
 
     function cargarDocumento(){
       mostrarSolo(elCargando);
-      llamarBackendPost({ accion: 'obtenerRegistroPorToken', token: token })
+      llamarBackendPost({ accion: 'obtenerRegistroPorToken', token: token }, 3)
         .then((data) => {
           if (!data.ok){
             document.getElementById('firmaErrorTexto').textContent = data.error || 'Link inválido.';

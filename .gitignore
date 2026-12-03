@@ -1,1 +1,4 @@
 *.gs
+apps-script/
+.clasp.json
+.clasprc.json

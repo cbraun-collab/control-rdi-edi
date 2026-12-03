@@ -1,11 +1,11 @@
-const CACHE_NAME = 'rdi-edi-v1';
+const CACHE_NAME = 'rdi-edi-v2'; // v2 (3-dic-2026): acceso con cuenta @senercom.cl
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
   './logo-senercom.png',
-  './icons/icon-192.png',
-  './icons/icon-512.png'
+  './icon-192.png',
+  './icon-512.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -27,6 +27,8 @@ self.addEventListener('activate', (event) => {
 // Network-first: siempre intenta traer la versión más nueva; si no hay red, usa caché.
 self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
+  // Solo archivos de la propia app: las llamadas al backend y a Google no se guardan en caché.
+  if (new URL(event.request.url).origin !== self.location.origin) return;
   event.respondWith(
     fetch(event.request)
       .then((response) => {

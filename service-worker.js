@@ -1,9 +1,9 @@
-const CACHE_NAME = 'rdi-edi-v2'; // v2 (3-dic-2026): acceso con cuenta @senercom.cl
+const CACHE_NAME = 'rdi-edi-v3'; // v3 (3-dic-2026): estilo Defontana y logo único
 const CORE_ASSETS = [
   './',
   './index.html',
   './manifest.json',
-  './logo-senercom.png',
+  './logo.png',
   './icon-192.png',
   './icon-512.png'
 ];

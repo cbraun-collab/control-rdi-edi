@@ -146,6 +146,29 @@
   .rdi-modal .rdi-field label{display:block; font-size:11px; text-transform:uppercase; letter-spacing:.03em; color:var(--ink-soft); margin-bottom:2px;}
   .rdi-modal-actions{display:flex; flex-direction:column; gap:8px; margin-top:16px;}
   .rdi-modal-actions a, .rdi-modal-actions button{text-align:center; text-decoration:none;}
+
+  /* ===== Estilo tipo Defontana (como Compras, Inventario, EPP y Rendición; 3-dic-2026) ===== */
+  :root{ --durazno:#FBC3AE; --durazno-2:#FDE3D8; --bg:#F3F4F6; --borde:#E5E7EB; --gris:#6B7280; }
+  body, #firma-publica{background:var(--bg);}
+  .gate-card{border:none; border-top:4px solid var(--orange); box-shadow:0 1px 3px rgba(0,0,0,.08); border-radius:10px;}
+  .gate-card img{width:72px;}
+  header.topbar{background:#fff; color:var(--teal); border-bottom:1px solid var(--borde);}
+  header.topbar img{height:36px;}
+  header.topbar .titles strong{color:var(--teal);}
+  header.topbar .titles span{color:var(--gris);}
+  header.topbar .sesion{color:var(--gris);}
+  header.topbar .sesion button{border-color:var(--orange); color:var(--orange);}
+  header.topbar .sesion button:hover{background:var(--durazno-2);}
+  nav.tabs{border-bottom:1px solid var(--borde);}
+  nav.tabs button.active{color:var(--orange); background:var(--durazno-2); border-bottom-color:var(--orange);}
+  .form-view, .manual-card, .rdi-card, .empty-state{border:none; border-radius:10px; box-shadow:0 1px 3px rgba(0,0,0,.08);}
+  .rdi-card:hover{box-shadow:0 0 0 2px var(--durazno);}
+  .btn-primary, .gate-card button, .btn-secondary{border-radius:24px;}
+  .btn-secondary{border-color:var(--orange); color:var(--orange);}
+  .btn-verify{border-color:var(--orange); color:var(--orange); border-radius:24px;}
+  .rdi-estado{background:var(--durazno-2); color:var(--teal);}
+  .field input:focus, .field select:focus, .field textarea:focus, .rdi-search:focus{outline:none; border-color:var(--orange); box-shadow:0 0 0 2px var(--durazno-2);}
+  .lpdp-note{background:var(--durazno-2); border-color:var(--durazno); color:var(--teal);}
 </style>
 </head>
 <body>
@@ -154,7 +177,7 @@
   <!-- Pantalla de acceso -->
   <div id="gate">
     <div class="gate-card">
-      <img src="logo-senercom.png" alt="Senercom" />
+      <img src="logo.png" alt="Senercom" />
       <h1>Control de RDI / EDI</h1>
       <p>Acceso solo con tu cuenta de empresa <strong>@senercom.cl</strong>.</p>
       <div class="gate-google" id="btnGoogle"></div>
@@ -165,10 +188,10 @@
   <!-- App principal -->
   <div id="main">
     <header class="topbar">
-      <img src="logo-senercom.png" alt="Senercom" />
+      <img src="logo.png" alt="Senercom" />
       <div class="titles">
         <strong>Control RDI / EDI</strong>
-        <span>PWA-COM-006 · REV 0</span>
+        <span>PWA-COM-006 REV 0 · SENERCOM Limitada</span>
       </div>
       <div class="sesion"><span id="sesionCorreo"></span><button type="button" id="btnSalir">Salir</button></div>
     </header>
@@ -368,7 +391,7 @@
   <!-- Pantalla pública de firma remota (sin clave, acceso solo por token) -->
   <div id="firma-publica">
     <div class="firma-publica-wrap">
-      <img src="logo-senercom.png" alt="Senercom" class="firma-publica-logo" />
+      <img src="logo.png" alt="Senercom" class="firma-publica-logo" />
 
       <div id="firmaCargando" class="empty-state">
         <strong>Cargando documento...</strong>

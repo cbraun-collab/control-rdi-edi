@@ -1,4 +1,4 @@
-const CACHE_NAME = 'rdi-edi-v4'; // v3 (3-dic-2026): estilo Defontana y logo único
+const CACHE_NAME = 'rdi-edi-v5'; // v3 (3-dic-2026): estilo Defontana y logo único
 const CORE_ASSETS = [
   './',
   './index.html',
